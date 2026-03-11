@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>IftaarSync</title>
+  <link rel="stylesheet" href="popup.css" />
+</head>
+<body>
+  <div class="container">
+    <div class="header">
+      <h1>IftaarSync</h1>
+      <p class="subtitle">Watch Sehri &amp; Iftaar live, on your schedule</p>
+    </div>
+
+    <div class="section">
+      <div class="section-label">Your Location</div>
+      <div class="field-row">
+        <div class="field">
+          <label for="userCity">City</label>
+          <input type="text" id="userCity" placeholder="e.g. London" autocomplete="off" />
+        </div>
+        <div class="field">
+          <label for="userCountry">Country</label>
+          <input type="text" id="userCountry" placeholder="e.g. UK" autocomplete="off" />
+        </div>
+      </div>
+    </div>
+
+    <div class="section">
+      <div class="section-label">Stream Origin</div>
+      <div class="field-row">
+        <div class="field">
+          <label for="originCity">City</label>
+          <input type="text" id="originCity" placeholder="e.g. Karachi" autocomplete="off" />
+        </div>
+        <div class="field">
+          <label for="originCountry">Country</label>
+          <input type="text" id="originCountry" placeholder="e.g. Pakistan" autocomplete="off" />
+        </div>
+      </div>
+    </div>
+
+    <div class="section">
+      <div class="section-label">Calculation Method</div>
+      <select id="calcMethod">
+        <option value="1">University of Islamic Sciences, Karachi</option>
+        <option value="2" selected>Islamic Society of North America (ISNA)</option>
+        <option value="3">Muslim World League</option>
+        <option value="4">Umm Al-Qura University, Makkah</option>
+        <option value="5">Egyptian General Authority of Survey</option>
+        <option value="15">Diyanet İşleri Başkanlığı, Turkey</option>
+      </select>
+    </div>
+
+    <button id="syncBtn" class="sync-btn">
+      <span id="btnText">Calculate &amp; Sync Stream</span>
+      <span id="btnLoader" class="loader hidden"></span>
+    </button>
+
+    <div id="infoPanel" class="info-panel hidden">
+      <div class="info-row">
+        <span class="info-label">Next event</span>
+        <span id="infoNextEvent" class="info-value"></span>
+      </div>
+      <div class="info-row">
+        <span class="info-label">Your time</span>
+        <span id="infoUserTime" class="info-value"></span>
+      </div>
+      <div class="info-row">
+        <span class="info-label">Origin time</span>
+        <span id="infoOriginTime" class="info-value"></span>
+      </div>
+      <div class="info-row">
+        <span class="info-label">Rewinding by</span>
+        <span id="infoSeekBack" class="info-value highlight"></span>
+      </div>
+    </div>
+
+    <div id="statusMsg" class="status-msg hidden"></div>
+  </div>
+
+  <script src="popup.js"></script>
+</body>
+</html>

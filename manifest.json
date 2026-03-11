@@ -1,0 +1,22 @@
+{
+  "manifest_version": 3,
+  "name": "IftaarSync",
+  "version": "1.0",
+  "description": "Sync YouTube live streams to show Sehri/Iftaar from the origin city at your local prayer time.",
+  "permissions": ["activeTab", "storage", "scripting"],
+  "host_permissions": [
+    "https://api.aladhan.com/*",
+    "https://www.youtube.com/*"
+  ],
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "IftaarSync"
+  },
+  "content_scripts": [
+    {
+      "matches": ["https://www.youtube.com/*"],
+      "js": ["content.js"],
+      "run_at": "document_idle"
+    }
+  ]
+}
