@@ -56,9 +56,18 @@ async function handleSeekBack(seekSeconds) {
   }
 
   const liveEdge   = video.seekable.end(0);
+
+  // Snap to live edge first to ensure a consistent starting point,
+  // e.g. if the user previously rewound or used a different city.
+  video.currentTime = liveEdge;
+  // Brief wait for the player to settle at live edge before seeking back.
+  await new Promise(r => setTimeout(r, 300));
+
+  // Re-read after snapping — the range may have shifted slightly.
+  const freshEdge  = video.seekable.end(0);
   const dvrStart   = video.seekable.start(0);
-  const dvrWindow  = liveEdge - dvrStart;   // seconds
-  const targetTime = liveEdge - seekSeconds;
+  const dvrWindow  = freshEdge - dvrStart;   // seconds
+  const targetTime = freshEdge - seekSeconds;
 
   if (targetTime < dvrStart) {
     return {
