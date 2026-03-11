@@ -1,6 +1,7 @@
 // ─── Constants ────────────────────────────────────────────────────────────────
 
-const STORAGE_KEYS = ['userCity', 'userCountry', 'originCity', 'originCountry', 'calcMethod'];
+const STORAGE_KEYS = ['userCity', 'userCountry', 'originCity', 'originCountry', 'calcMethod',
+                      'userGpsActive', 'userLat', 'userLng', 'originDetectActive'];
 const ALADHAN_BASE = 'https://api.aladhan.com/v1';
 
 // ─── Channel → Origin mapping ─────────────────────────────────────────────────
@@ -102,9 +103,16 @@ document.addEventListener('DOMContentLoaded', () => {
       const el = document.getElementById(key);
       if (el && saved[key] != null) el.value = saved[key];
     });
+
+    // Restore GPS toggle state
+    if (saved.userGpsActive && saved.userLat && saved.userLng) {
+      activateGpsToggle(saved.userLat, saved.userLng);
+    }
   });
 
   document.getElementById('syncBtn').addEventListener('click', onSyncClick);
+  document.getElementById('userGpsBtn').addEventListener('click', onGpsToggle);
+  document.getElementById('originDetectBtn').addEventListener('click', onOriginDetectToggle);
 
   // Wire up autocomplete for city and country fields
   initAutocomplete('userCity', 'userCityList', 'userCountry');
@@ -116,14 +124,155 @@ document.addEventListener('DOMContentLoaded', () => {
   autoDetectOrigin();
 });
 
+// ─── GPS location pin toggle ──────────────────────────────────────────────────
+
+let userGpsCoords = null; // { lat, lng } when GPS toggle is active
+
+function onGpsToggle() {
+  const btn = document.getElementById('userGpsBtn');
+  if (btn.classList.contains('active')) {
+    deactivateGpsToggle();
+    return;
+  }
+
+  // Chrome extension popups can't use navigator.geolocation directly.
+  // We request it via the content script running on the YouTube page.
+  requestGeolocationViaTab();
+}
+
+async function requestGeolocationViaTab() {
+  showStatus('Requesting location...', 'warning');
+
+  try {
+    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+    if (!tab || !tab.url || !tab.url.includes('youtube.com')) {
+      showStatus('Open a YouTube page first so we can request location permission.', 'error');
+      return;
+    }
+
+    // Ensure content script is injected
+    try {
+      await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ['content.js'] });
+    } catch { /* already injected */ }
+
+    const result = await new Promise((resolve) => {
+      chrome.tabs.sendMessage(tab.id, { action: 'getGeolocation' }, (resp) => {
+        if (chrome.runtime.lastError || !resp) {
+          resolve({ error: 'Could not reach the page. Reload the YouTube tab and try again.' });
+          return;
+        }
+        resolve(resp);
+      });
+    });
+
+    if (result.error) {
+      showStatus(result.error, 'error');
+      return;
+    }
+
+    hideStatus();
+    activateGpsToggle(result.lat, result.lng);
+    chrome.storage.local.set({
+      userGpsActive: true,
+      userLat: result.lat,
+      userLng: result.lng,
+    });
+  } catch {
+    showStatus('Failed to get location. Please try again.', 'error');
+  }
+}
+
+function activateGpsToggle(lat, lng) {
+  const btn = document.getElementById('userGpsBtn');
+  const cityInput    = document.getElementById('userCity');
+  const countryInput = document.getElementById('userCountry');
+  const cityLabel    = document.querySelector('label[for="userCity"]');
+  const countryLabel = document.querySelector('label[for="userCountry"]');
+
+  userGpsCoords = { lat, lng };
+  btn.classList.add('active');
+  btn.title = `Using GPS: ${lat.toFixed(4)}, ${lng.toFixed(4)}`;
+
+  cityInput.disabled = true;
+  countryInput.disabled = true;
+  cityInput.value = `${lat.toFixed(4)}`;
+  countryInput.value = `${lng.toFixed(4)}`;
+  cityLabel.textContent = 'Latitude';
+  countryLabel.textContent = 'Longitude';
+}
+
+function deactivateGpsToggle() {
+  const btn = document.getElementById('userGpsBtn');
+  const cityInput    = document.getElementById('userCity');
+  const countryInput = document.getElementById('userCountry');
+  const cityLabel    = document.querySelector('label[for="userCity"]');
+  const countryLabel = document.querySelector('label[for="userCountry"]');
+
+  userGpsCoords = null;
+  btn.classList.remove('active');
+  btn.title = 'Use my current GPS location';
+
+  cityInput.disabled = false;
+  countryInput.disabled = false;
+  cityInput.value = '';
+  countryInput.value = '';
+  cityLabel.textContent = 'City';
+  countryLabel.textContent = 'Country';
+
+  chrome.storage.local.set({ userGpsActive: false, userLat: null, userLng: null });
+}
+
+// ─── Origin stream detect toggle ──────────────────────────────────────────────
+
+let originDetected = null; // { city, country } when auto-detected
+
+function onOriginDetectToggle() {
+  const btn = document.getElementById('originDetectBtn');
+  if (btn.classList.contains('active')) {
+    deactivateOriginDetect();
+    return;
+  }
+  // Re-run detection
+  autoDetectOrigin(true);
+}
+
+function activateOriginDetect(city, country) {
+  const btn = document.getElementById('originDetectBtn');
+  const cityInput    = document.getElementById('originCity');
+  const countryInput = document.getElementById('originCountry');
+
+  originDetected = { city, country };
+  btn.classList.add('active');
+  btn.title = `Auto-detected: ${city}, ${country}`;
+
+  cityInput.value = city;
+  countryInput.value = country;
+  cityInput.disabled = true;
+  countryInput.disabled = true;
+
+  chrome.storage.local.set({ originDetectActive: true });
+}
+
+function deactivateOriginDetect() {
+  const btn = document.getElementById('originDetectBtn');
+  const cityInput    = document.getElementById('originCity');
+  const countryInput = document.getElementById('originCountry');
+
+  originDetected = null;
+  btn.classList.remove('active');
+  btn.title = 'Auto-detect from stream';
+
+  cityInput.disabled = false;
+  countryInput.disabled = false;
+
+  chrome.storage.local.set({ originDetectActive: false });
+}
+
 // ─── Auto-detect origin from YouTube tab ──────────────────────────────────────
 
-async function autoDetectOrigin() {
+async function autoDetectOrigin(forceActivate = false) {
   const originCity    = document.getElementById('originCity');
   const originCountry = document.getElementById('originCountry');
-
-  // Don't overwrite if user already has saved values
-  if (originCity.value.trim() && originCountry.value.trim()) return;
 
   try {
     const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
@@ -148,9 +297,10 @@ async function autoDetectOrigin() {
     const match = detectOriginFromText(combined);
 
     if (match) {
-      originCity.value    = match.city;
-      originCountry.value = match.country;
+      activateOriginDetect(match.city, match.country);
       showStatus(`Detected ${match.city}, ${match.country} from stream`, 'success');
+    } else if (forceActivate) {
+      showStatus('Could not detect a known channel from this stream.', 'warning');
     }
   } catch {
     // Silent — auto-detect is best-effort
@@ -306,31 +456,42 @@ function esc(s) {
 // ─── Main handler ─────────────────────────────────────────────────────────────
 
 async function onSyncClick() {
-  const userCity    = document.getElementById('userCity').value.trim();
-  const userCountry = document.getElementById('userCountry').value.trim();
   const originCity  = document.getElementById('originCity').value.trim();
   const originCountry = document.getElementById('originCountry').value.trim();
   const method      = document.getElementById('calcMethod').value;
 
-  if (!userCity || !userCountry || !originCity || !originCountry) {
-    showStatus('Please fill in all four location fields.', 'error');
+  let userLoc;  // { city, country } or { lat, lng }
+  if (userGpsCoords) {
+    userLoc = { lat: userGpsCoords.lat, lng: userGpsCoords.lng };
+  } else {
+    const userCity    = document.getElementById('userCity').value.trim();
+    const userCountry = document.getElementById('userCountry').value.trim();
+    if (!userCity || !userCountry) {
+      showStatus('Please fill in your location or enable GPS.', 'error');
+      return;
+    }
+    userLoc = { city: userCity, country: userCountry };
+  }
+
+  if (!originCity || !originCountry) {
+    showStatus('Please fill in the stream origin location.', 'error');
     return;
   }
 
+  const originLoc = { city: originCity, country: originCountry };
+
   // Save preferences
-  chrome.storage.local.set({ userCity, userCountry, originCity, originCountry, calcMethod: method });
+  chrome.storage.local.set({
+    ...(userLoc.city ? { userCity: userLoc.city, userCountry: userLoc.country } : {}),
+    originCity, originCountry, calcMethod: method,
+  });
 
   setLoading(true);
   hideStatus();
   hideInfoPanel();
 
   try {
-    const { seekSeconds, eventLabel } = await calculateSeekBack(
-      { city: userCity, country: userCountry },
-      { city: originCity, country: originCountry },
-      method
-    );
-
+    const { seekSeconds, eventLabel } = await calculateSeekBack(userLoc, originLoc, method);
     await sendSeekToTab(seekSeconds, eventLabel);
   } catch (err) {
     showStatus(err.message, 'error');
@@ -358,10 +519,10 @@ async function calculateSeekBack(user, origin, method) {
 
   // Fetch prayer times in parallel; we may not need all but they're cheap.
   const [userToday, userTomorrow, originToday, originYesterday] = await Promise.all([
-    fetchPrayerTimes(user.city, user.country, today, method),
-    fetchPrayerTimes(user.city, user.country, tomorrow, method),
-    fetchPrayerTimes(origin.city, origin.country, today, method),
-    fetchPrayerTimes(origin.city, origin.country, yesterday, method),
+    fetchPrayerTimes(user, today, method),
+    fetchPrayerTimes(user, tomorrow, method),
+    fetchPrayerTimes(origin, today, method),
+    fetchPrayerTimes(origin, yesterday, method),
   ]);
 
   // ── Step 1: find user's next Ramadan event ──────────────────────────────────
@@ -404,12 +565,14 @@ async function calculateSeekBack(user, origin, method) {
   const seekSeconds = Math.round(seekMs / 1000);
 
   // ── Step 4: populate info panel ────────────────────────────────────────────
+  const userLabel   = user.city || `${user.lat.toFixed(2)}, ${user.lng.toFixed(2)}`;
+  const originLabel = origin.city || `${origin.lat.toFixed(2)}, ${origin.lng.toFixed(2)}`;
   const userTimeLocal   = fmtLocalTime(nextEventMs, userToday.meta.timezone);
   const originTimeLocal = fmtLocalTime(originRecentMs, originToday.meta.timezone);
 
   document.getElementById('infoNextEvent').textContent  = eventLabel;
-  document.getElementById('infoUserTime').textContent   = `${userTimeLocal} (${user.city})`;
-  document.getElementById('infoOriginTime').textContent = `${originTimeLocal} (${origin.city})`;
+  document.getElementById('infoUserTime').textContent   = `${userTimeLocal} (${userLabel})`;
+  document.getElementById('infoOriginTime').textContent = `${originTimeLocal} (${originLabel})`;
   document.getElementById('infoSeekBack').textContent   = formatDuration(seekSeconds);
   showInfoPanel();
 
@@ -419,26 +582,37 @@ async function calculateSeekBack(user, origin, method) {
 // ─── Prayer time helpers ──────────────────────────────────────────────────────
 
 /**
- * Fetch prayer times from aladhan.com for a given city/country on a given Date.
+ * Fetch prayer times from aladhan.com.
+ * loc can be { city, country } or { lat, lng }.
  * Returns the full data object ({ timings, date, meta }).
  */
-async function fetchPrayerTimes(city, country, date, method) {
+async function fetchPrayerTimes(loc, date, method) {
   const unixSec = Math.floor(date.getTime() / 1000);
-  const url = `${ALADHAN_BASE}/timingsByCity/${unixSec}` +
-    `?city=${encodeURIComponent(city)}` +
-    `&country=${encodeURIComponent(country)}` +
-    `&method=${method}`;
+  let url;
+  let label;
+
+  if (loc.lat != null && loc.lng != null) {
+    url = `${ALADHAN_BASE}/timings/${unixSec}` +
+      `?latitude=${loc.lat}&longitude=${loc.lng}&method=${method}`;
+    label = `${loc.lat.toFixed(2)}, ${loc.lng.toFixed(2)}`;
+  } else {
+    url = `${ALADHAN_BASE}/timingsByCity/${unixSec}` +
+      `?city=${encodeURIComponent(loc.city)}` +
+      `&country=${encodeURIComponent(loc.country)}` +
+      `&method=${method}`;
+    label = `${loc.city}, ${loc.country}`;
+  }
 
   let resp;
   try {
     resp = await fetch(url);
   } catch {
-    throw new Error(`Network error fetching prayer times for "${city}, ${country}". Are you online?`);
+    throw new Error(`Network error fetching prayer times for "${label}". Are you online?`);
   }
 
   const json = await resp.json();
   if (json.code !== 200) {
-    throw new Error(`Could not find prayer times for "${city}, ${country}". Check spelling.`);
+    throw new Error(`Could not find prayer times for "${label}". Check spelling.`);
   }
   return json.data;
 }

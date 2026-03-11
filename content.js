@@ -22,6 +22,19 @@ if (window.__iftaarSyncInjected) {
       return false;
     }
 
+    if (message.action === 'getGeolocation') {
+      if (!navigator.geolocation) {
+        sendResponse({ error: 'Geolocation is not supported by this browser.' });
+        return false;
+      }
+      navigator.geolocation.getCurrentPosition(
+        (pos) => sendResponse({ lat: pos.coords.latitude, lng: pos.coords.longitude }),
+        (err) => sendResponse({ error: 'Location access denied. Please allow location permission in the browser prompt and try again.' }),
+        { enableHighAccuracy: false, timeout: 10000 }
+      );
+      return true; // keep channel open for async response
+    }
+
     return false;
   });
 }

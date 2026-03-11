@@ -54,6 +54,37 @@ h1 {
   color: #666;
 }
 
+/* Pin / detect toggle button — sits inline in field-row */
+.pin-btn {
+  background: none;
+  border: none;
+  color: #444;
+  cursor: pointer;
+  padding: 0 2px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  align-self: flex-end;
+  height: 33px;
+  transition: color 0.15s;
+  flex-shrink: 0;
+}
+
+.pin-btn:hover {
+  color: #aaa;
+}
+
+.pin-btn.active {
+  color: #4a9eff;
+}
+
+/* Disabled inputs when pin is active */
+input[type="text"]:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+  border-color: #222;
+}
+
 .field-row {
   display: flex;
   gap: 8px;
