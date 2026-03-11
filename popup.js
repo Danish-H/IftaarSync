@@ -77,9 +77,11 @@ document.addEventListener('DOMContentLoaded', () => {
 
   document.getElementById('syncBtn').addEventListener('click', onSyncClick);
 
-  // Wire up autocomplete for both city fields
+  // Wire up autocomplete for city and country fields
   initAutocomplete('userCity', 'userCityList', 'userCountry');
   initAutocomplete('originCity', 'originCityList', 'originCountry');
+  initCountryAutocomplete('userCountry', 'userCountryList');
+  initCountryAutocomplete('originCountry', 'originCountryList');
 });
 
 // ─── Autocomplete ─────────────────────────────────────────────────────────────
@@ -151,6 +153,71 @@ function initAutocomplete(inputId, listId, countryId) {
   function showList() { list.classList.remove('hidden'); }
   function hideList() { list.classList.add('hidden'); activeIdx = -1; }
 
+  function updateActive(items) {
+    items.forEach((li, i) => li.classList.toggle('ac-active', i === activeIdx));
+    if (items[activeIdx]) items[activeIdx].scrollIntoView({ block: 'nearest' });
+  }
+}
+
+// ─── Country autocomplete ─────────────────────────────────────────────────────
+
+const COUNTRY_LIST = [...new Set(CITY_DB.map(([, c]) => c))].sort();
+
+function initCountryAutocomplete(inputId, listId) {
+  const input = document.getElementById(inputId);
+  const list  = document.getElementById(listId);
+  let activeIdx = -1;
+
+  input.addEventListener('input', () => {
+    const q = input.value.trim().toLowerCase();
+    activeIdx = -1;
+    if (q.length === 0) { hideList(); return; }
+
+    const matches = COUNTRY_LIST.filter(c => c.toLowerCase().startsWith(q)).slice(0, 8);
+    if (matches.length === 0) { hideList(); return; }
+
+    list.innerHTML = '';
+    matches.forEach((ctry) => {
+      const li = document.createElement('li');
+      li.textContent = ctry;
+      li.addEventListener('mousedown', (e) => {
+        e.preventDefault();
+        pick(ctry);
+      });
+      list.appendChild(li);
+    });
+    showList();
+  });
+
+  input.addEventListener('keydown', (e) => {
+    const items = list.querySelectorAll('li');
+    if (!items.length || list.classList.contains('hidden')) return;
+
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      activeIdx = Math.min(activeIdx + 1, items.length - 1);
+      updateActive(items);
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      activeIdx = Math.max(activeIdx - 1, 0);
+      updateActive(items);
+    } else if (e.key === 'Enter' && activeIdx >= 0) {
+      e.preventDefault();
+      const data = COUNTRY_LIST.filter(c => c.toLowerCase().startsWith(input.value.trim().toLowerCase())).slice(0, 8);
+      if (data[activeIdx]) pick(data[activeIdx]);
+    } else if (e.key === 'Escape') {
+      hideList();
+    }
+  });
+
+  input.addEventListener('blur', () => setTimeout(hideList, 120));
+  input.addEventListener('focus', () => {
+    if (input.value.trim().length > 0) input.dispatchEvent(new Event('input'));
+  });
+
+  function pick(ctry) { input.value = ctry; hideList(); }
+  function showList() { list.classList.remove('hidden'); }
+  function hideList() { list.classList.add('hidden'); activeIdx = -1; }
   function updateActive(items) {
     items.forEach((li, i) => li.classList.toggle('ac-active', i === activeIdx));
     if (items[activeIdx]) items[activeIdx].scrollIntoView({ block: 'nearest' });
