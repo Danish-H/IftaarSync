@@ -22,6 +22,12 @@ if (window.__iftaarSyncInjected) {
       return false;
     }
 
+    if (message.action === 'showOverlay') {
+      showSyncOverlay(message);
+      sendResponse({ ok: true });
+      return false;
+    }
+
     if (message.action === 'getGeolocation') {
       if (!navigator.geolocation) {
         sendResponse({ error: 'Geolocation is not supported by this browser.' });
@@ -112,6 +118,104 @@ function waitForVideo(timeoutMs = 5000) {
       resolve(null);
     }, timeoutMs);
   });
+}
+
+// ─── Sync overlay ─────────────────────────────────────────────────────────────
+
+let _overlayInterval = null;
+
+function showSyncOverlay({ originLabel, userLabel, originTz, userTz, seekSeconds }) {
+  // Remove existing overlay if any
+  const old = document.getElementById('iftaarsync-overlay');
+  if (old) old.remove();
+  if (_overlayInterval) { clearInterval(_overlayInterval); _overlayInterval = null; }
+
+  const container = document.querySelector('#movie_player') || document.querySelector('.html5-video-player');
+  if (!container) return;
+
+  const overlay = document.createElement('div');
+  overlay.id = 'iftaarsync-overlay';
+  overlay.style.cssText = [
+    'position: absolute',
+    'top: 12px',
+    'left: 12px',
+    'z-index: 9999',
+    'background: rgba(0,0,0,0.72)',
+    'backdrop-filter: blur(6px)',
+    '-webkit-backdrop-filter: blur(6px)',
+    'border-radius: 8px',
+    'padding: 8px 12px',
+    'font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
+    'font-size: 12px',
+    'color: #e8e8e8',
+    'pointer-events: auto',
+    'user-select: none',
+    'line-height: 1.4',
+    'display: flex',
+    'align-items: center',
+    'gap: 8px',
+    'cursor: default',
+    'transition: opacity 0.2s',
+  ].join(';');
+
+  overlay.innerHTML = `
+    <div style="display:flex;flex-direction:column;align-items:flex-end;gap:2px">
+      <span style="font-size:10px;color:#888;text-transform:uppercase;letter-spacing:0.5px">${esc(originLabel)}</span>
+      <span id="iftaarsync-origin-time" style="font-size:14px;font-weight:600;font-variant-numeric:tabular-nums;color:#fff"></span>
+    </div>
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#4a9eff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <line x1="5" y1="12" x2="19" y2="12"/>
+      <polyline points="12 5 19 12 12 19"/>
+    </svg>
+    <div style="display:flex;flex-direction:column;align-items:flex-start;gap:2px">
+      <span style="font-size:10px;color:#888;text-transform:uppercase;letter-spacing:0.5px">${esc(userLabel)}</span>
+      <span id="iftaarsync-user-time" style="font-size:14px;font-weight:600;font-variant-numeric:tabular-nums;color:#4a9eff"></span>
+    </div>
+    <button id="iftaarsync-close" style="background:none;border:none;color:#666;cursor:pointer;padding:0 0 0 4px;font-size:14px;line-height:1" title="Close overlay">&times;</button>
+  `;
+
+  container.style.position = 'relative';
+  container.appendChild(overlay);
+
+  // Close button
+  document.getElementById('iftaarsync-close').addEventListener('click', () => {
+    overlay.remove();
+    if (_overlayInterval) { clearInterval(_overlayInterval); _overlayInterval = null; }
+  });
+
+  // Fade on hover over video area (don't obscure content)
+  overlay.addEventListener('mouseenter', () => overlay.style.opacity = '0.3');
+  overlay.addEventListener('mouseleave', () => overlay.style.opacity = '1');
+
+  // Live clock updater
+  function tick() {
+    const now = Date.now();
+    // Origin "virtual" time = what time it was in origin city when this content was broadcast
+    const originVirtualMs = now - seekSeconds * 1000;
+    const originEl = document.getElementById('iftaarsync-origin-time');
+    const userEl   = document.getElementById('iftaarsync-user-time');
+    if (originEl) originEl.textContent = fmtClock(originVirtualMs, originTz);
+    if (userEl)   userEl.textContent   = fmtClock(now, userTz);
+  }
+
+  tick();
+  _overlayInterval = setInterval(tick, 1000);
+}
+
+function fmtClock(utcMs, timezone) {
+  return new Intl.DateTimeFormat('en-US', {
+    timeZone: timezone,
+    hour:     '2-digit',
+    minute:   '2-digit',
+    second:   '2-digit',
+    hour12:   true,
+  }).format(new Date(utcMs));
+}
+
+function esc(s) {
+  const d = document.createElement('div');
+  d.textContent = s;
+  return d.innerHTML;
 }
 
 // ─── Channel / title detection ────────────────────────────────────────────────

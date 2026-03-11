@@ -491,8 +491,8 @@ async function onSyncClick() {
   hideInfoPanel();
 
   try {
-    const { seekSeconds, eventLabel } = await calculateSeekBack(userLoc, originLoc, method);
-    await sendSeekToTab(seekSeconds, eventLabel);
+    const { seekSeconds, eventLabel, overlay } = await calculateSeekBack(userLoc, originLoc, method);
+    await sendSeekToTab(seekSeconds, eventLabel, overlay);
   } catch (err) {
     showStatus(err.message, 'error');
   } finally {
@@ -576,7 +576,17 @@ async function calculateSeekBack(user, origin, method) {
   document.getElementById('infoSeekBack').textContent   = formatDuration(seekSeconds);
   showInfoPanel();
 
-  return { seekSeconds, eventLabel };
+  return {
+    seekSeconds,
+    eventLabel,
+    overlay: {
+      originLabel,
+      userLabel,
+      originTz: originToday.meta.timezone,
+      userTz:   userToday.meta.timezone,
+      seekSeconds,
+    },
+  };
 }
 
 // ─── Prayer time helpers ──────────────────────────────────────────────────────
@@ -696,7 +706,7 @@ function tzOffsetMinutesAt(timezone, utcMs) {
 
 // ─── Communication with content script ───────────────────────────────────────
 
-async function sendSeekToTab(seekSeconds, eventLabel) {
+async function sendSeekToTab(seekSeconds, eventLabel, overlay) {
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
 
   if (!tab || !tab.url || !tab.url.includes('youtube.com')) {
@@ -723,6 +733,8 @@ async function sendSeekToTab(seekSeconds, eventLabel) {
       }
 
       if (response.success) {
+        // Send overlay data to content script
+        chrome.tabs.sendMessage(tab.id, { action: 'showOverlay', ...overlay });
         showStatus(
           `Stream synced — rewound by ${formatDuration(seekSeconds)}. ` +
           `At your ${eventLabel} time the stream will show the origin city's event.`,
