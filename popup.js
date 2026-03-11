@@ -298,7 +298,6 @@ async function autoDetectOrigin(forceActivate = false) {
 
     if (match) {
       activateOriginDetect(match.city, match.country);
-      showStatus(`Detected ${match.city}, ${match.country} from stream`, 'success');
     } else if (forceActivate) {
       showStatus('Could not detect a known channel from this stream.', 'warning');
     }
