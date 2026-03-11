@@ -3,6 +3,35 @@
 const STORAGE_KEYS = ['userCity', 'userCountry', 'originCity', 'originCountry', 'calcMethod'];
 const ALADHAN_BASE = 'https://api.aladhan.com/v1';
 
+// ─── Channel → Origin mapping ─────────────────────────────────────────────────
+// Each entry: [regex pattern tested against page title / video title / channel name, city, country]
+
+const CHANNEL_ORIGIN_MAP = [
+  [/\bARY\b/i,                   'Karachi',   'Pakistan'],
+  [/\bGeo\s*News\b/i,            'Karachi',   'Pakistan'],
+  [/\bHum\s*(TV|News)\b/i,       'Karachi',   'Pakistan'],
+  [/\bSamaa\b/i,                 'Karachi',   'Pakistan'],
+  [/\bBol\s*News\b/i,            'Karachi',   'Pakistan'],
+  [/\bDawn\s*News\b/i,           'Karachi',   'Pakistan'],
+  [/\bExpress\s*News\b/i,        'Karachi',   'Pakistan'],
+  [/\b92\s*News\b/i,             'Islamabad', 'Pakistan'],
+  [/\bDunya\s*News\b/i,          'Lahore',    'Pakistan'],
+  [/\bAaj\s*Tak\b/i,             'Delhi',     'India'],
+  [/\bNDTV\b/i,                  'Delhi',     'India'],
+  [/\bRepublic\b.*\bTV\b/i,      'Mumbai',    'India'],
+  [/\bAl\s*Jazeera\b/i,          'Doha',      'Qatar'],
+  [/\bTRT\b/i,                   'Istanbul',  'Turkey'],
+  [/\bMBC\b/i,                   'Riyadh',    'Saudi Arabia'],
+  [/\bAl\s*Arabiya\b/i,          'Dubai',     'UAE'],
+];
+
+function detectOriginFromText(text) {
+  for (const [pattern, city, country] of CHANNEL_ORIGIN_MAP) {
+    if (pattern.test(text)) return { city, country };
+  }
+  return null;
+}
+
 // ─── City → Country database ──────────────────────────────────────────────────
 // Covers major cities relevant to Ramadan viewers + common world cities.
 
@@ -82,7 +111,51 @@ document.addEventListener('DOMContentLoaded', () => {
   initAutocomplete('originCity', 'originCityList', 'originCountry');
   initCountryAutocomplete('userCountry', 'userCountryList');
   initCountryAutocomplete('originCountry', 'originCountryList');
+
+  // Auto-detect origin from the active YouTube tab
+  autoDetectOrigin();
 });
+
+// ─── Auto-detect origin from YouTube tab ──────────────────────────────────────
+
+async function autoDetectOrigin() {
+  const originCity    = document.getElementById('originCity');
+  const originCountry = document.getElementById('originCountry');
+
+  // Don't overwrite if user already has saved values
+  if (originCity.value.trim() && originCountry.value.trim()) return;
+
+  try {
+    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+    if (!tab || !tab.url || !tab.url.includes('youtube.com')) return;
+
+    // Inject content script if needed
+    try {
+      await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ['content.js'] });
+    } catch { /* already injected */ }
+
+    const info = await new Promise((resolve) => {
+      chrome.tabs.sendMessage(tab.id, { action: 'detectChannel' }, (resp) => {
+        if (chrome.runtime.lastError || !resp) { resolve(null); return; }
+        resolve(resp);
+      });
+    });
+
+    if (!info) return;
+
+    // Check all text fields for a channel match
+    const combined = `${info.pageTitle} ${info.videoTitle} ${info.channelName}`;
+    const match = detectOriginFromText(combined);
+
+    if (match) {
+      originCity.value    = match.city;
+      originCountry.value = match.country;
+      showStatus(`Detected ${match.city}, ${match.country} from stream`, 'success');
+    }
+  } catch {
+    // Silent — auto-detect is best-effort
+  }
+}
 
 // ─── Autocomplete ─────────────────────────────────────────────────────────────
 

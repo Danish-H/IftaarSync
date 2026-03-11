@@ -9,14 +9,20 @@ if (window.__iftaarSyncInjected) {
   window.__iftaarSyncInjected = true;
 
   chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
-    if (message.action !== 'seekBack') return false;
+    if (message.action === 'seekBack') {
+      handleSeekBack(message.seconds)
+        .then((result) => sendResponse(result))
+        .catch((err)   => sendResponse({ success: false, error: err.message }));
+      return true;
+    }
 
-    handleSeekBack(message.seconds)
-      .then((result) => sendResponse(result))
-      .catch((err)   => sendResponse({ success: false, error: err.message }));
+    if (message.action === 'detectChannel') {
+      const info = getStreamInfo();
+      sendResponse(info);
+      return false;
+    }
 
-    // Return true to keep the message channel open for the async response.
-    return true;
+    return false;
   });
 }
 
@@ -84,6 +90,25 @@ function waitForVideo(timeoutMs = 5000) {
       resolve(null);
     }, timeoutMs);
   });
+}
+
+// ─── Channel / title detection ────────────────────────────────────────────────
+
+function getStreamInfo() {
+  const pageTitle = document.title || '';
+  const videoTitle = (document.querySelector('#above-the-fold ytd-watch-metadata yt-formatted-string.ytd-watch-metadata') ||
+                      document.querySelector('h1.ytd-watch-metadata yt-formatted-string') ||
+                      document.querySelector('h1.title yt-formatted-string') ||
+                      document.querySelector('#info-contents yt-formatted-string.ytd-video-primary-info-renderer'));
+  const channelEl = document.querySelector('#channel-name yt-formatted-string a') ||
+                    document.querySelector('#owner-name a') ||
+                    document.querySelector('ytd-channel-name yt-formatted-string a');
+
+  return {
+    pageTitle,
+    videoTitle: videoTitle ? videoTitle.textContent.trim() : '',
+    channelName: channelEl ? channelEl.textContent.trim() : '',
+  };
 }
 
 /**
