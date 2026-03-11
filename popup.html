@@ -18,7 +18,10 @@
       <div class="field-row">
         <div class="field">
           <label for="userCity">City</label>
-          <input type="text" id="userCity" placeholder="e.g. London" autocomplete="off" />
+          <div class="ac-wrap">
+            <input type="text" id="userCity" placeholder="e.g. London" autocomplete="off" />
+            <ul class="ac-list hidden" id="userCityList"></ul>
+          </div>
         </div>
         <div class="field">
           <label for="userCountry">Country</label>
@@ -32,7 +35,10 @@
       <div class="field-row">
         <div class="field">
           <label for="originCity">City</label>
-          <input type="text" id="originCity" placeholder="e.g. Karachi" autocomplete="off" />
+          <div class="ac-wrap">
+            <input type="text" id="originCity" placeholder="e.g. Karachi" autocomplete="off" />
+            <ul class="ac-list hidden" id="originCityList"></ul>
+          </div>
         </div>
         <div class="field">
           <label for="originCountry">Country</label>

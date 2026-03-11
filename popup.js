@@ -3,6 +3,68 @@
 const STORAGE_KEYS = ['userCity', 'userCountry', 'originCity', 'originCountry', 'calcMethod'];
 const ALADHAN_BASE = 'https://api.aladhan.com/v1';
 
+// ─── City → Country database ──────────────────────────────────────────────────
+// Covers major cities relevant to Ramadan viewers + common world cities.
+
+const CITY_DB = [
+  // Pakistan
+  ['Karachi', 'Pakistan'], ['Lahore', 'Pakistan'], ['Islamabad', 'Pakistan'],
+  ['Rawalpindi', 'Pakistan'], ['Faisalabad', 'Pakistan'], ['Peshawar', 'Pakistan'],
+  ['Multan', 'Pakistan'], ['Quetta', 'Pakistan'], ['Sialkot', 'Pakistan'],
+  ['Hyderabad', 'Pakistan'],
+  // India
+  ['Mumbai', 'India'], ['Delhi', 'India'], ['New Delhi', 'India'],
+  ['Bangalore', 'India'], ['Hyderabad', 'India'], ['Chennai', 'India'],
+  ['Kolkata', 'India'], ['Lucknow', 'India'], ['Ahmedabad', 'India'],
+  ['Jaipur', 'India'], ['Srinagar', 'India'],
+  // Bangladesh
+  ['Dhaka', 'Bangladesh'], ['Chittagong', 'Bangladesh'], ['Sylhet', 'Bangladesh'],
+  // Saudi Arabia
+  ['Makkah', 'Saudi Arabia'], ['Mecca', 'Saudi Arabia'], ['Madinah', 'Saudi Arabia'],
+  ['Medina', 'Saudi Arabia'], ['Riyadh', 'Saudi Arabia'], ['Jeddah', 'Saudi Arabia'],
+  ['Dammam', 'Saudi Arabia'],
+  // UAE
+  ['Dubai', 'UAE'], ['Abu Dhabi', 'UAE'], ['Sharjah', 'UAE'],
+  // Turkey
+  ['Istanbul', 'Turkey'], ['Ankara', 'Turkey'], ['Izmir', 'Turkey'],
+  // Egypt
+  ['Cairo', 'Egypt'], ['Alexandria', 'Egypt'],
+  // Malaysia / Indonesia
+  ['Kuala Lumpur', 'Malaysia'], ['Jakarta', 'Indonesia'],
+  // Iraq / Iran
+  ['Baghdad', 'Iraq'], ['Tehran', 'Iran'], ['Isfahan', 'Iran'],
+  // Jordan / Palestine / Lebanon / Syria
+  ['Amman', 'Jordan'], ['Jerusalem', 'Palestine'], ['Beirut', 'Lebanon'],
+  ['Damascus', 'Syria'],
+  // North Africa
+  ['Casablanca', 'Morocco'], ['Tunis', 'Tunisia'], ['Algiers', 'Algeria'],
+  // UK
+  ['London', 'UK'], ['Birmingham', 'UK'], ['Manchester', 'UK'],
+  ['Bradford', 'UK'], ['Leeds', 'UK'], ['Glasgow', 'UK'],
+  ['Edinburgh', 'UK'], ['Leicester', 'UK'],
+  // Europe
+  ['Paris', 'France'], ['Berlin', 'Germany'], ['Amsterdam', 'Netherlands'],
+  ['Brussels', 'Belgium'], ['Oslo', 'Norway'], ['Stockholm', 'Sweden'],
+  ['Copenhagen', 'Denmark'], ['Vienna', 'Austria'], ['Rome', 'Italy'],
+  ['Madrid', 'Spain'], ['Barcelona', 'Spain'], ['Lisbon', 'Portugal'],
+  ['Athens', 'Greece'], ['Zurich', 'Switzerland'],
+  // North America
+  ['New York', 'US'], ['Los Angeles', 'US'], ['Chicago', 'US'],
+  ['Houston', 'US'], ['Dallas', 'US'], ['Detroit', 'US'],
+  ['San Francisco', 'US'], ['Washington DC', 'US'], ['Philadelphia', 'US'],
+  ['Toronto', 'Canada'], ['Montreal', 'Canada'], ['Vancouver', 'Canada'],
+  ['Ottawa', 'Canada'], ['Calgary', 'Canada'],
+  // Australia / NZ
+  ['Sydney', 'Australia'], ['Melbourne', 'Australia'], ['Perth', 'Australia'],
+  ['Auckland', 'New Zealand'],
+  // Africa
+  ['Lagos', 'Nigeria'], ['Nairobi', 'Kenya'], ['Johannesburg', 'South Africa'],
+  ['Cape Town', 'South Africa'], ['Dar es Salaam', 'Tanzania'],
+  // Central / South Asia
+  ['Kabul', 'Afghanistan'], ['Tashkent', 'Uzbekistan'], ['Baku', 'Azerbaijan'],
+  ['Colombo', 'Sri Lanka'], ['Kathmandu', 'Nepal'],
+];
+
 // ─── Initialisation ───────────────────────────────────────────────────────────
 
 document.addEventListener('DOMContentLoaded', () => {
@@ -14,7 +76,92 @@ document.addEventListener('DOMContentLoaded', () => {
   });
 
   document.getElementById('syncBtn').addEventListener('click', onSyncClick);
+
+  // Wire up autocomplete for both city fields
+  initAutocomplete('userCity', 'userCityList', 'userCountry');
+  initAutocomplete('originCity', 'originCityList', 'originCountry');
 });
+
+// ─── Autocomplete ─────────────────────────────────────────────────────────────
+
+function initAutocomplete(inputId, listId, countryId) {
+  const input   = document.getElementById(inputId);
+  const list    = document.getElementById(listId);
+  const country = document.getElementById(countryId);
+  let activeIdx = -1;
+
+  input.addEventListener('input', () => {
+    const q = input.value.trim().toLowerCase();
+    activeIdx = -1;
+    if (q.length === 0) { hideList(); return; }
+
+    const matches = CITY_DB.filter(([city]) => city.toLowerCase().startsWith(q)).slice(0, 8);
+    if (matches.length === 0) { hideList(); return; }
+
+    list.innerHTML = '';
+    matches.forEach(([city, ctry], i) => {
+      const li = document.createElement('li');
+      li.innerHTML = `${esc(city)}<span class="ac-country">${esc(ctry)}</span>`;
+      li.addEventListener('mousedown', (e) => {
+        e.preventDefault(); // keep focus on input
+        pick(city, ctry);
+      });
+      list.appendChild(li);
+    });
+    showList();
+  });
+
+  input.addEventListener('keydown', (e) => {
+    const items = list.querySelectorAll('li');
+    if (!items.length || list.classList.contains('hidden')) return;
+
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      activeIdx = Math.min(activeIdx + 1, items.length - 1);
+      updateActive(items);
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      activeIdx = Math.max(activeIdx - 1, 0);
+      updateActive(items);
+    } else if (e.key === 'Enter' && activeIdx >= 0) {
+      e.preventDefault();
+      const data = CITY_DB.filter(([c]) => c.toLowerCase().startsWith(input.value.trim().toLowerCase())).slice(0, 8);
+      if (data[activeIdx]) pick(data[activeIdx][0], data[activeIdx][1]);
+    } else if (e.key === 'Escape') {
+      hideList();
+    }
+  });
+
+  input.addEventListener('blur', () => {
+    // Small delay so mousedown on list items fires first
+    setTimeout(hideList, 120);
+  });
+
+  input.addEventListener('focus', () => {
+    // Re-show if there's text and matches
+    if (input.value.trim().length > 0) input.dispatchEvent(new Event('input'));
+  });
+
+  function pick(city, ctry) {
+    input.value = city;
+    country.value = ctry;
+    hideList();
+  }
+
+  function showList() { list.classList.remove('hidden'); }
+  function hideList() { list.classList.add('hidden'); activeIdx = -1; }
+
+  function updateActive(items) {
+    items.forEach((li, i) => li.classList.toggle('ac-active', i === activeIdx));
+    if (items[activeIdx]) items[activeIdx].scrollIntoView({ block: 'nearest' });
+  }
+}
+
+function esc(s) {
+  const d = document.createElement('div');
+  d.textContent = s;
+  return d.innerHTML;
+}
 
 // ─── Main handler ─────────────────────────────────────────────────────────────
 
